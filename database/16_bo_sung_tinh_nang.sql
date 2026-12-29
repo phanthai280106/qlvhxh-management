@@ -1452,3 +1452,27 @@ IF NOT EXISTS (SELECT 1 FROM dbo.schema_migrations WHERE version = '16_bo_sung_t
 GO
 PRINT N'16_bo_sung_tinh_nang: OK';
 GO
+
+GO
+CREATE OR ALTER FUNCTION dbo.fn_briefing_task_flags (@from DATE, @to DATE, @today DATE)
+RETURNS TABLE
+AS
+RETURN
+    SELECT t.task_id, t.task_code, t.title, t.field_id, t.assignee_id, t.due_date, t.original_due_date,
+           t.status, t.completed_at, p.asof,
+           CASE WHEN CAST(t.completed_at AS DATE) BETWEEN @from AND p.asof
+                     AND CAST(t.completed_at AS DATE) <= t.due_date THEN 1 ELSE 0 END AS done_on_time,
+           CASE WHEN CAST(t.completed_at AS DATE) BETWEEN @from AND p.asof
+                     AND CAST(t.completed_at AS DATE) >  t.due_date THEN 1 ELSE 0 END AS done_late,
+           CASE WHEN (t.completed_at IS NULL OR CAST(t.completed_at AS DATE) > p.asof)
+                     AND (t.due_date >= p.asof OR s.submitted_on_time = 1) THEN 1 ELSE 0 END AS in_progress,
+           CASE WHEN (t.completed_at IS NULL OR CAST(t.completed_at AS DATE) > p.asof)
+                     AND t.due_date < p.asof AND s.submitted_on_time = 0 THEN 1 ELSE 0 END AS overdue
+    FROM dbo.tasks t
+    CROSS JOIN (SELECT CASE WHEN @to < @today THEN @to ELSE @today END AS asof) p
+    CROSS APPLY (SELECT CASE WHEN t.status = 'SUBMITTED' AND CAST(t.submitted_at AS DATE) <= t.due_date
+                             THEN 1 ELSE 0 END AS submitted_on_time) s
+    WHERE t.status <> 'CANCELLED'
+      AND t.start_date <= p.asof
+      AND (t.completed_at IS NULL OR CAST(t.completed_at AS DATE) >= @from);
+GO
