@@ -70,7 +70,11 @@ function parseQuestion(question) {
   }
   if (legal) return { intent: "OUT_OF_SCOPE", fieldId, legal: true, normalized: text.trim() };
 
-  const match = INTENTS.find((i) => i.words.some((w) => text.includes(` ${w}`)));
+  // "hợp" (phối hợp, tổng hợp, hợp đồng) bỏ dấu cũng thành "hop" như "họp":
+  // loại chữ "hợp" trước khi xét ý định; câu gõ không dấu thì loại các cụm ghép thường gặp.
+  const withoutHop = String(question || "").normalize("NFC").replace(/hợp/gi, " ");
+  const intentText = ` ${normalize(withoutHop).replace(/\b(phoi|tong|phu) hop\b/g, "$1")} `;
+  const match = INTENTS.find((i) => i.words.some((w) => intentText.includes(` ${w}`)));
   let intent = match ? match.intent : "UNKNOWN";
   // "lĩnh vực Y tế có việc nào quá hạn" -> vẫn là quá hạn; chỉ hỏi "lĩnh vực" chung -> tiến độ
   if (intent === "UNKNOWN" && fieldId) intent = "FIELD_PROGRESS";
